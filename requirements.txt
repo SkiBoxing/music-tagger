@@ -1,11 +1,24 @@
-torch
-transformers
-librosa
-numpy
-pandas
-tqdm
-scikit-learn
-pyarrow
-soundfile
-ffmpeg-python
-huggingface_hub
+# Music Tagger v2 - Requirements
+# Python 3.10+ requis (3.11 recommandé)
+
+# Deep Learning
+torch>=2.0.0
+torchaudio>=2.0.0
+
+# HuggingFace
+transformers>=4.36.0
+huggingface-hub>=0.20.0
+
+# Audio
+librosa>=0.10.0
+soundfile>=0.12.0
+audioread>=3.0.0
+
+# Données
+numpy>=1.24.0
+pandas>=2.0.0
+scipy>=1.10.0
+
+# Utilitaires
+tqdm>=4.65.0
+pathlib2>=2.3.0
