@@ -1,0 +1,11 @@
+torch
+transformers
+librosa
+numpy
+pandas
+tqdm
+scikit-learn
+pyarrow
+soundfile
+ffmpeg-python
+huggingface_hub
