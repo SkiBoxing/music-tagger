@@ -13,6 +13,8 @@ from classifiers import (
 MUSIC_FOLDER = "./music"
 OUTPUT_FILE = "./outputs/music_analysis.csv"
 
+Path(OUTPUT_FILE).parent.mkdir(parents=True, exist_ok=True)
+
 rows = []
 
 music_files = list(
