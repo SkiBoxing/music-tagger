@@ -4,6 +4,8 @@ __pycache__/
 *.pyo
 .env
 outputs/
+training_data/
+finetune/cache/
 music/
 *.parquet
 *.csv

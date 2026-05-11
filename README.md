@@ -1,272 +1,239 @@
 # Music Tagger v2
 
-Pipeline Python de tagging musical avancé. Analyse automatique de fichiers audio avec classification multi-label, segmentation intelligente et fusion CLAP + DSP.
+Pipeline Python de tagging musical avancé avec fine-tuning par genre.
 
 ---
 
-## Ce qui change par rapport à v1
-
-| Aspect | v1 (avant) | v2 (maintenant) |
-|---|---|---|
-| Classification genre | 3 `if/else` sur BPM | CLAP zero-shot + 30 genres |
-| Segments analysés | 1 (début fixe) | 3 segments répartis (15%, 50%, 80%) |
-| Labels | Mono-label | Multi-label avec scores de confiance |
-| Genres couverts | 4 | 30+ avec hiérarchie |
-| Reranking | Aucun | Règles DSP + BPM physiques |
-| Tonalité | Argmax simple | Krumhansl-Schmuckler |
-| Features | 5 | 25+ (percussivité, danceability, vocal likelihood...) |
-| Export | CSV basique | CSV + JSON détaillé |
-
----
-
-## Genres supportés
+## Structure du projet
 
 ```
-Electronic
- ├── Hardcore      : frenchcore, uptempo, gabber, hardtek
- ├── Techno        : techno, dark_techno, minimal_techno, industrial_techno
- ├── House         : house, deep_house, tech_house, progressive_house
- ├── DnB           : drum_and_bass, liquid_dnb, neurofunk, jungle
- ├── Dubstep       : dubstep, riddim
- ├── Trance        : trance, psytrance
- ├── Ambient       : ambient, dark_ambient, drone
- └── Autres        : edm, electro, breakbeat
-
-Urban
- └── Hip-Hop       : hip_hop, trap, lofi_hiphop, afrobeats, rnb
-
-Rock
- ├── Rock          : rock, indie_rock, post_rock
- ├── Metal         : metal, black_metal, death_metal
- └── Punk          : punk
-
-Alternative
- └── Spoken        : spoken_word, spoken_indie, chanson, folk, dark_folk
-
-Autres         : pop, indie_pop, jazz, classical
+music-tagger-v2/
+│
+├── app.py                      # Pipeline principal
+├── analyzer.py                 # Analyse DSP multi-segments
+├── embedding.py                # Embeddings CLAP
+├── classifiers.py              # Multi-label + reranking DSP
+├── genre_hierarchy.py          # Taxonomie 30+ genres
+├── requirements.txt
+│
+├── music/                      # ← Fichiers à analyser
+│   └── *.mp3 / *.flac / *.wav
+│
+├── training_data/              # ← Dataset de fine-tuning
+│   ├── frenchcore/
+│   │   ├── track1.mp3
+│   │   └── track2.flac
+│   ├── techno/
+│   │   └── track3.mp3
+│   └── spoken_word/
+│       └── track4.wav
+│
+├── finetune/
+│   ├── prepare_dataset.py      # Extraction des embeddings
+│   ├── train.py                # Entraînement (par temps)
+│   ├── evaluate.py             # Évaluation + prédiction
+│   ├── cache/                  # Embeddings .npy pré-calculés (auto)
+│   └── checkpoints/            # Modèles sauvegardés (auto)
+│       ├── best_model.pt
+│       ├── last_checkpoint.pt
+│       └── training_log.json
+│
+└── outputs/                    # Résultats d'analyse (auto)
+    ├── music_analysis.csv
+    └── music_analysis.json
 ```
 
 ---
 
 ## Installation
 
-### 1. Python 3.10+
-
-```
-https://www.python.org/downloads/
-```
-
-Cocher **"Add Python to PATH"** pendant l'installation.
-
-### 2. FFmpeg (Windows)
-
-```
-https://www.gyan.dev/ffmpeg/builds/
-```
-
-Télécharger `ffmpeg-release-full-shared`, extraire, ajouter `ffmpeg/bin` au PATH.
-
-Tester :
-```bash
-ffmpeg -version
-```
-
-### 3. Environnement virtuel
-
 ```bash
 python -m venv venv
-```
-
-Windows PowerShell :
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-Windows CMD :
-```cmd
-venv\Scripts\activate.bat
-```
-
-### 4. Dépendances
-
-```bash
+# Windows : .\venv\Scripts\Activate.ps1
+# Linux/Mac : source venv/bin/activate
 pip install -r requirements.txt
 ```
 
 ---
 
-## Utilisation
+## Utilisation de base (sans fine-tuning)
 
-### Analyser vos musiques
-
-1. Placer vos fichiers MP3/FLAC/WAV dans `./music/`
-2. Lancer :
+Placez vos fichiers dans `music/` et lancez :
 
 ```bash
 python app.py
 ```
 
-### Résultats
+---
 
-Deux fichiers générés dans `./outputs/` :
+## Fine-tuning sur vos genres
 
-**`music_analysis.csv`** — tableau avec toutes les features :
+### 1. Préparer le dataset
+
+Créez le dossier `training_data/` avec un sous-dossier par genre :
+
 ```
-file_name | genre | genre_score | genre_top3 | mood | bpm | key | energy | danceability | ...
+training_data/
+    frenchcore/
+        01_track.mp3
+        02_track.mp3
+        ...                ← minimum 5 fichiers par genre
+    techno/
+        03_track.flac
+        ...
+    spoken_word/
+        04_track.wav
+        ...
 ```
 
-**`music_analysis.json`** — résultats détaillés avec tous les scores CLAP :
-```json
-{
-  "file": "track.mp3",
-  "genre": {
-    "primary_genre": "frenchcore",
-    "primary_score": 0.73,
-    "primary_parent": "hardcore",
-    "primary_top": "electronic",
-    "all_genres": [
-      {"genre": "frenchcore", "score": 0.73, "parent": "hardcore", "top": "electronic"},
-      {"genre": "uptempo",    "score": 0.61, ...},
-      {"genre": "gabber",     "score": 0.54, ...}
-    ]
-  },
-  "mood": {
-    "primary_mood": "aggressive",
-    "all_moods": ["aggressive", "energetic", "intense"]
-  },
-  "dsp": {
-    "bpm": 185.3,
-    "key": "A min",
-    "energy": 0.0912,
-    "danceability": 0.74,
-    "vocal_likelihood": 0.18,
-    "percussiveness": 3.21
-  }
-}
+**Recommandé : 10–50 fichiers par genre.** Même 5 fichiers donnent déjà un résultat notable.
+
+Formats acceptés : `.mp3`, `.flac`, `.wav`, `.ogg`, `.m4a`
+
+### 2. Extraire les embeddings
+
+```bash
+python finetune/prepare_dataset.py
+```
+
+Cette étape extrait les embeddings CLAP de chaque fichier et les met en cache.
+Elle est rapide à relancer : les fichiers déjà traités sont réutilisés depuis le cache.
+
+Pour forcer la réextraction complète :
+```bash
+python finetune/prepare_dataset.py --force
+```
+
+### 3. Lancer l'entraînement
+
+```bash
+# 10 minutes de test rapide
+python finetune/train.py --minutes 10
+
+# Session sérieuse
+python finetune/train.py --minutes 60
+
+# Nuit entière
+python finetune/train.py --minutes 480
+
+# Reprendre après interruption
+python finetune/train.py --minutes 60 --resume
+```
+
+**Options avancées :**
+
+| Option | Défaut | Description |
+|---|---|---|
+| `--minutes` | requis | Durée max d'entraînement |
+| `--resume` | false | Reprend depuis le dernier checkpoint |
+| `--batch-size` | 16 | Taille du batch |
+| `--lr` | 0.001 | Learning rate |
+| `--hidden-dim` | 256 | Taille des couches MLP |
+| `--dropout` | 0.3 | Taux de dropout |
+| `--patience` | 15 | Early stopping (époques sans amélioration) |
+| `--val-split` | 0.15 | Fraction de validation |
+
+**Comment fonctionne le contrôle par temps :**
+- Le timer démarre au lancement
+- À chaque fin d'époque, le temps restant est affiché
+- Quand le temps est écoulé, l'époque en cours se termine proprement
+- Le checkpoint est sauvegardé avant de quitter
+- `--resume` reprend exactement où l'entraînement s'est arrêté
+
+**Ce qui est entraîné :**
+- Le modèle CLAP de base **reste gelé** (ses poids ne changent pas)
+- Seule une tête de classification MLP est entraînée sur vos embeddings
+- Avantage : rapide, peu de données suffisent, pas de risque de catastrophic forgetting
+
+### 4. Évaluer le modèle
+
+```bash
+# Rapport complet sur tout le dataset
+python finetune/evaluate.py
+
+# Prédire un fichier audio
+python finetune/evaluate.py --audio music/mon_track.mp3
+
+# Courbe d'entraînement
+python finetune/evaluate.py --plot
+```
+
+### 5. Utilisation automatique dans app.py
+
+Une fois entraîné, `best_model.pt` est détecté automatiquement au lancement de `app.py` :
+
+```bash
+python app.py
+# → [app] Modèle fine-tuné chargé ✓
+#         Genres custom : ['frenchcore', 'spoken_word', 'techno']
+```
+
+Le genre principal est donné par le modèle fine-tuné.  
+Les genres secondaires (multi-label) continuent d'utiliser CLAP zero-shot pour la richesse.  
+La colonne `genre_source` dans le CSV indique `finetuned` ou `zero-shot`.
+
+---
+
+## Workflow recommandé
+
+```
+1. Ajouter 10–20 fichiers par genre dans training_data/
+
+2. python finetune/prepare_dataset.py
+   → Extraction des embeddings (1–2 min selon le nombre de fichiers)
+
+3. python finetune/train.py --minutes 10
+   → Test rapide, vérifie que tout fonctionne
+
+4. python finetune/evaluate.py
+   → Vérifier l'accuracy par genre
+
+5. python finetune/train.py --minutes 60 --resume
+   → Continuer l'entraînement si les résultats sont bons
+
+6. python app.py
+   → Analyse avec le modèle fine-tuné
 ```
 
 ---
 
-## Architecture
+## Reprendre et améliorer le modèle
 
-```
-music-tagger-v2/
-│
-├── app.py              # Pipeline principal
-├── analyzer.py         # Analyse DSP multi-segments (librosa)
-├── embedding.py        # Embeddings CLAP + zero-shot genre
-├── classifiers.py      # Multi-label + fusion + reranking
-├── genre_hierarchy.py  # Taxonomie 30+ genres + prompts CLAP
-├── requirements.txt
-│
-├── music/              # ← Mettre vos fichiers ici
-│   └── *.mp3 / *.flac / *.wav
-│
-└── outputs/
-    ├── music_analysis.csv
-    └── music_analysis.json
+Le fine-tuning est cumulatif. Vous pouvez :
+
+**Ajouter de nouveaux fichiers dans un genre existant :**
+```bash
+# Copier de nouveaux fichiers dans training_data/frenchcore/
+python finetune/prepare_dataset.py          # détecte et extrait les nouveaux
+python finetune/train.py --minutes 30 --resume
 ```
 
-### Pipeline interne
+**Ajouter un nouveau genre :**
+```bash
+mkdir training_data/hardtek
+# Copier des fichiers
+python finetune/prepare_dataset.py
+python finetune/train.py --minutes 30       # sans --resume (nouveau modèle nécessaire car n_classes change)
+```
 
-```
-Fichier audio
-    ↓
-[analyzer.py] Segmentation 3x15s + DSP complet
-    ↓
-[embedding.py] CLAP audio embedding (moyenne 3 segments, normalisé L2)
-    ↓
-[embedding.py] Similarité cosinus vs prompts enrichis par genre
-    ↓
-[classifiers.py] Fusion CLAP (65%) + BPM-score (35%)
-    ↓
-[classifiers.py] Reranking logique (règles physiques BPM/énergie)
-    ↓
-[classifiers.py] Multi-label thresholding
-    ↓
-Export CSV + JSON
-```
+> **Note :** si vous ajoutez un genre, il faut repartir sans `--resume` car le nombre de classes a changé.
 
 ---
 
-## Modèle IA
+## Résultats dans le CSV
 
-**CLAP (Contrastive Language-Audio Pretraining)**
-```
-laion/clap-htsat-unfused
-https://huggingface.co/laion/clap-htsat-unfused
-```
-
-Le modèle est téléchargé automatiquement au premier lancement (~900 MB).
-
-### Pourquoi CLAP et pas un classifier classique ?
-
-CLAP permet du **zero-shot** : on compare l'audio à des descriptions textuelles de genres. Pas besoin de ré-entraîner pour ajouter un nouveau genre — il suffit d'ajouter un prompt dans `genre_hierarchy.py`.
-
-### Améliorer les résultats sur vos genres
-
-Dans `genre_hierarchy.py`, enrichissez `GENRE_CLAP_PROMPTS` avec des descriptions plus précises. Plus le prompt est descriptif, meilleure est la précision :
-
-```python
-# Moins bien
-"frenchcore": ["frenchcore music"]
-
-# Mieux
-"frenchcore": [
-    "frenchcore hardcore electronic music with extremely fast distorted kick drum above 180 bpm",
-    "french hardcore rave with saturated bass and very fast tempo kicks",
-]
-```
-
----
-
-## Performances typiques
-
-| Genre | Précision attendue |
+| Colonne | Description |
 |---|---|
-| Frenchcore / Uptempo / Gabber | ✅ Très bonne (BPM + kick très distinctifs) |
-| Techno / House / DnB | ✅ Bonne |
-| Hip-hop / Trap | ✅ Bonne |
-| Ambient / Dark ambient | ✅ Bonne |
-| Spoken word / Chanson | 🟡 Correcte (vocal_likelihood aide) |
-| Post-rock / Indie | 🟡 Variable |
-| Metal / Punk | 🟡 Correcte |
-
----
-
-## Problèmes fréquents
-
-### FFmpeg non reconnu
-
-```bash
-ffmpeg -version
-```
-Si erreur → vérifier le PATH.
-
-### Erreur PowerShell
-
-```powershell
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-```
-
-### GPU non utilisé (CUDA)
-
-Le projet détecte automatiquement CUDA. Si vous avez une GPU NVIDIA :
-```bash
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
-```
-
-### Premier lancement lent
-
-CLAP télécharge ~900 MB au premier lancement. Ensuite le modèle est mis en cache.
-
----
-
-## Évolutions possibles
-
-- Fine-tuning CLAP sur dataset custom (genres underground)
-- API FastAPI + interface web
-- Base vectorielle Qdrant pour recherche par similarité
-- Intégration MusicBrainz pour métadonnées artiste
-- Détection d'instruments
-- Génération de playlists par similarité
+| `genre` | Genre principal prédit |
+| `genre_score` | Confiance [0–1] |
+| `genre_source` | `finetuned` ou `zero-shot` |
+| `genre_top` | Catégorie top-level (ex: `electronic`) |
+| `genres_top3` | Top 3 genres avec scores |
+| `mood` | Mood principal |
+| `moods_all` | Tous les moods détectés |
+| `bpm` | Tempo estimé |
+| `key` | Tonalité (Krumhansl-Schmuckler) |
+| `danceability` | Régularité du beat [0–1] |
+| `vocal_likelihood` | Probabilité de présence vocale [0–1] |
+| `ft_*` | Scores du modèle fine-tuné par genre |
+| `clap_*` | Scores CLAP zero-shot top 10 |
